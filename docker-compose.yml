@@ -1,0 +1,57 @@
+# docker-compose.yml (Versión Corregida con Proxy)
+version: '3.8'
+
+services:
+  # Servicio del Backend (sin puertos expuestos)
+  backend:
+    build: 
+      context: ./backend
+      network: host  # Usar red del host para evitar problemas DNS
+    ports:
+      - "8000:8000"
+    environment:
+      - MODEL_NAME=smollm:360m
+      - HF_HUB_OFFLINE=1  # No intentar descargar de HuggingFace durante inicio
+    volumes:
+      - ./backend/chroma_db:/app/chroma_db
+      - ./backend/tickets.db:/app/tickets.db
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: unless-stopped
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Servicio del Frontend (sin puertos expuestos)
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:80"
+    environment:
+      - VITE_API_URL=http://localhost:8000
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  ollama_data:
